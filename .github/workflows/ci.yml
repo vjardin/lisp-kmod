@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (c) 2026 Vincent Jardin <vjardin@free.fr>, Free Mobile
+
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IPROUTE2_REPO: vjardin/iproute2
+  IPROUTE2_REF: ebd2a34683ddfe717be79fdbb7b2a7fd9430b72b
+
+jobs:
+  build:
+    name: build on ${{ matrix.kernel }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        kernel: ["6.18", "6.19", "7.0", "7.1", "7.2", "7.3", mainline, net-next]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends \
+            bc bison flex libelf-dev libssl-dev
+      - name: Kernel ${{ matrix.kernel }}
+        run: |
+          .github/ci.sh kernel "${{ matrix.kernel }}"
+          cd linux
+          make -s defconfig
+          scripts/config -e INET -e IPV6 -m VXLAN -e LWTUNNEL
+          make -s olddefconfig
+          make -s -j"$(nproc)" modules_prepare
+      - name: Module
+        run: make KDIR="$PWD/linux" W=1 KCFLAGS=-Werror KBUILD_MODPOST_WARN=1
+      - name: Version
+        run: modinfo lisp.ko
+
+  test-runner:
+    name: test on the kernel of the runner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.IPROUTE2_REPO }}
+          ref: ${{ env.IPROUTE2_REF }}
+          path: iproute2
+      - name: Kernel of the runner
+        id: kernel
+        run: |
+          uname -r
+          echo "lockdown: $(cat /sys/kernel/security/lockdown 2> /dev/null)"
+          IFS=. read -r major minor _ <<< "$(uname -r)"
+          if [ "$major" -gt 6 ] || { [ "$major" -eq 6 ] && [ "$minor" -ge 18 ]; }; then
+            echo "supported=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::the kernel of the runner is older than 6.18: no test"
+          fi
+      - name: Packages
+        if: steps.kernel.outputs.supported == 'yes'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends \
+            "linux-headers-$(uname -r)" bison flex pkg-config \
+            libmnl-dev libelf-dev libbpf-dev libcap-dev jq socat
+      - name: ip
+        if: steps.kernel.outputs.supported == 'yes'
+        run: .github/ci.sh iproute2
+      - name: Module
+        if: steps.kernel.outputs.supported == 'yes'
+        run: make W=1 KCFLAGS=-Werror
+      - name: Selftests
+        if: steps.kernel.outputs.supported == 'yes'
+        run: |
+          export PATH="$PWD/iproute2/ip:$PWD/iproute2/tc:$PATH"
+          .github/ci.sh selftests lisp.log \
+            sudo env PATH="$PATH" tests/run.sh lisp.sh
+          .github/ci.sh selftests lisp_scale.log \
+            sudo env PATH="$PATH" KSFT_MACHINE_SLOW=yes tests/run.sh lisp_scale.sh
+
+  test-qemu:
+    name: test on ${{ matrix.kernel }} in QEMU
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        kernel: ["6.18", "7.3"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.IPROUTE2_REPO }}
+          ref: ${{ env.IPROUTE2_REF }}
+          path: iproute2
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends \
+            bc bison flex libelf-dev libssl-dev qemu-system-x86 \
+            pkg-config libmnl-dev libbpf-dev libcap-dev jq socat python3-venv
+          python3 -m venv "$RUNNER_TEMP/vng"
+          "$RUNNER_TEMP/vng/bin/pip" install -q virtme-ng
+          echo "$RUNNER_TEMP/vng/bin" >> "$GITHUB_PATH"
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || echo "::warning::no KVM: QEMU emulates the machine, slowly"
+      - name: ip
+        run: .github/ci.sh iproute2
+      - name: Kernel ${{ matrix.kernel }}
+        run: |
+          .github/ci.sh kernel "${{ matrix.kernel }}"
+          cd linux
+          vng --kconfig --config ../tests/kernel.config
+          make -s -j"$(nproc)"
+      - name: Selftests
+        run: |
+          export PATH="$PWD/iproute2/ip:$PWD/iproute2/tc:$PATH"
+          .github/ci.sh selftests lisp.log tests/vng.sh linux lisp.sh
+          KSFT_MACHINE_SLOW=yes \
+            .github/ci.sh selftests lisp_scale.log tests/vng.sh linux lisp_scale.sh

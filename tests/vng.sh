@@ -14,4 +14,4 @@ here=$(dirname "$(readlink -f "$0")")
 
 make -s -C "$here/.." KDIR="$kdir"
 exec vng --run "$kdir" --user root --cpus "${CPUS:-4}" --memory "${MEM:-4G}" \
-	--exec "export PATH='$PATH' KSRC='${KSRC:-}' PYTHONPATH='${PYTHONPATH:-}'; $here/run.sh $* 2>&1"
+	--exec "export PATH='$PATH' KSRC='${KSRC:-}' PYTHONPATH='${PYTHONPATH:-}' KSFT_MACHINE_SLOW='${KSFT_MACHINE_SLOW:-}'; $here/run.sh $* 2>&1"
