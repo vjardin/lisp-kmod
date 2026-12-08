@@ -1,5 +1,7 @@
 # lisp-kmod
 
+[![ci](https://github.com/vjardin/lisp-kmod/actions/workflows/ci.yml/badge.svg)](https://github.com/vjardin/lisp-kmod/actions/workflows/ci.yml)
+
 The LISP data plane of Linux (RFC 9300) as a module built out of tree, for
 the kernels that do not have it yet: `drivers/net/lisp.c` of the series posted
 to netdev, as it is, for Linux 6.18 up to net-next, until it is merged.
