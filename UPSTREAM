@@ -1,0 +1,5 @@
+version: v3-7d0133324f6b
+commit: 7d0133324f6b8290c9e71607744404d725e4dc23
+from: for-upstream/lisp-v3
+subject: selftests: net: add a scale test for LISP
+date: 2026-12-01
