@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (c) 2026 Vincent Jardin <vjardin@free.fr>, Free Mobile
+
+PACKAGE_NAME="lisp"
+PACKAGE_VERSION="@VERSION@"
+BUILT_MODULE_NAME[0]="lisp"
+DEST_MODULE_LOCATION[0]="/updates/dkms"
+MAKE[0]="make KDIR=${kernel_source_dir}"
+CLEAN="make KDIR=${kernel_source_dir} clean"
+BUILD_EXCLUSIVE_KERNEL="^(6\.(1[89]|[2-9][0-9])|[7-9]\.)"
+AUTOINSTALL="yes"
