@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (c) 2026 Vincent Jardin <vjardin@free.fr>, Free Mobile
 
+ifdef CONFIG_MODULES
 ifneq ($(shell [ $(VERSION) -gt 6 -o \( $(VERSION) -eq 6 -a $(PATCHLEVEL) -ge 18 \) ] && echo y),y)
 $(error the LISP module needs Linux 6.18 or later, not $(KERNELRELEASE))
 endif
@@ -18,6 +19,7 @@ $(error the LISP module needs CONFIG_LWTUNNEL)
 endif
 ifdef CONFIG_LISP
 $(warning this kernel has its own LISP driver (CONFIG_LISP): use it instead)
+endif
 endif
 
 LISP_KMOD_VERSION := $(shell sed -n 's/^version: //p' $(src)/UPSTREAM)
